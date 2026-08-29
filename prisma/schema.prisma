@@ -1,0 +1,180 @@
+// 轴承节拍参数管理系统 · Prisma Schema v2.0
+// 基于 01_设备清单与参数库.json + 02_调试经验库.json
+
+generator client {
+  provider = "prisma-client-js"
+  // native = 开发机；debian-openssl-3.0.x = Linux 部署目标。
+  // 不加第二个的话，本机 build 出来的 standalone 只带本机架构的引擎，
+  // 传上服务器 Prisma 直接起不来。
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String   @id @default(cuid())
+  username    String   @unique
+  password    String
+  role        String   @default("engineer")
+  displayName String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// 工序设备类型 - 6种(端面磨/内径磨/内圈沟道磨/外径磨/外圈沟道磨/合套机)
+model EquipmentType {
+  id              String   @id @default(cuid())
+  processOrder    Int      // 工序号 1-6
+  name            String   @unique
+  segment         String   // 段: 共用前段/内圈线/外圈线/装配
+  paramDefinitions ParamDefinition[]
+  instances       ChannelEquipment[]
+  createdAt       DateTime @default(now())
+}
+
+// 参数定义 - 带上下限
+model ParamDefinition {
+  id              String @id @default(cuid())
+  equipmentTypeId String
+  name            String
+  defaultValue    String
+  unit            String?
+  valueType       String  @default("number")
+  minValue        Float?  // 下限
+  maxValue        Float?  // 上限
+  remark          String? // 备注
+  equipmentType   EquipmentType @relation(fields: [equipmentTypeId], references: [id], onDelete: Cascade)
+  paramValues     CycleParamValue[]
+  @@unique([equipmentTypeId, name])
+}
+
+model ProductModel {
+  id           String   @id @default(cuid())
+  code         String   @unique
+  name         String?
+  size         String?  // 尺寸描述
+  cycleFactor  Float    @default(1.0) // 节拍系数 6802=1.0 6203=1.2 6204=1.4
+  channels     ChannelModel[]
+  cycleRecords CycleRecord[]
+  debugLogs    DebugLog[]
+  createdAt    DateTime @default(now())
+}
+
+model Channel {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String?
+  positioning String?  // 定位: 基准线/标杆线/待提升线
+  models      ChannelModel[]
+  equipments  ChannelEquipment[]
+  cycleRecords CycleRecord[]
+  debugLogs   DebugLog[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ChannelModel {
+  id         String @id @default(cuid())
+  channelId  String
+  modelId    String
+  channel    Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  model      ProductModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  @@unique([channelId, modelId])
+}
+
+// 通道设备实例 - 含并联组
+model ChannelEquipment {
+  id              String @id @default(cuid())
+  channelId       String
+  equipmentTypeId String
+  processOrder    Int
+  equipmentCode   String  // CH01-NG01
+  segment         String?  // 段
+  parallelGroup   String?  // 并联组: "内径磨×2" / "内沟磨×2"
+  cycleTime6802   Float?  // 单台节拍(6802口径)
+  currentParams   String? // JSON: 当前参数值(从01文件载入)
+  channel         Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  equipmentType   EquipmentType @relation(fields: [equipmentTypeId], references: [id])
+  cycleRecords    CycleRecord[]
+  debugLogs       DebugLog[]
+  @@unique([channelId, equipmentCode])
+}
+
+model CycleRecord {
+  id            String   @id @default(cuid())
+  channelId     String
+  modelId       String
+  equipmentId   String
+  yearMonth     String
+  cycleTime     Float
+  problemNote   String?
+  recorder      String
+  paramValues   CycleParamValue[]
+  debugLogs     DebugLog[]
+  channel       Channel @relation(fields: [channelId], references: [id])
+  model         ProductModel @relation(fields: [modelId], references: [id])
+  equipment     ChannelEquipment @relation(fields: [equipmentId], references: [id])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@unique([channelId, modelId, equipmentId, yearMonth])
+}
+
+model CycleParamValue {
+  id            String @id @default(cuid())
+  cycleRecordId String
+  paramDefId    String
+  value         String
+  cycleRecord   CycleRecord @relation(fields: [cycleRecordId], references: [id], onDelete: Cascade)
+  paramDef      ParamDefinition @relation(fields: [paramDefId], references: [id])
+  @@unique([cycleRecordId, paramDefId])
+}
+
+// 调试记录 v2.0 - 对齐 02_调试经验库.json 字段
+model DebugLog {
+  id              String   @id @default(cuid())
+  recordNo        String   @unique // R0612
+  channelId       String
+  equipmentId     String
+  modelId         String?
+  cycleRecordId   String?
+
+  // 文本描述(直接来自JSON)
+  paramChange     String   // "砂轮线速度 35→38 m/s"
+  cycleTimeChange String   // "11.2→10.4 s/台"
+  qualityResult   String   // "尺寸合格,椭圆度1.3μm,圆度1.2μm,无烧伤"
+  problemText     String   // 遇到的问题
+  solution        String   // 怎么解决的
+  status          String   // 成功/失败/成功(带警示)等
+
+  // 结构化(解析用于筛选统计)
+  beforeParams    String?  // JSON
+  afterParams     String?  // JSON
+  beforeCycleTime Float?
+  afterCycleTime  Float?
+  result          String   // success | partial | fail (从status映射)
+
+  debugger        String
+  debuggedAt      DateTime
+  note            String?
+
+  channel         Channel @relation(fields: [channelId], references: [id])
+  equipment       ChannelEquipment @relation(fields: [equipmentId], references: [id])
+  model           ProductModel? @relation(fields: [modelId], references: [id])
+  cycleRecord     CycleRecord? @relation(fields: [cycleRecordId], references: [id])
+
+  @@index([channelId, equipmentId])
+  @@index([modelId])
+}
+
+// 经验规则层 - E1~E7
+model Rule {
+  id        String   @id @default(cuid())
+  code      String   @unique // E1
+  phenomenon String  // 现象
+  judgment  String   // 判断
+  action    String   // 动作
+  createdAt DateTime @default(now())
+}

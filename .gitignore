@@ -1,0 +1,23 @@
+node_modules/
+.DS_Store
+*.log
+
+# Next.js
+/.next/
+/out/
+/build
+next-env.d.ts
+/coverage
+.vercel
+*.pem
+
+# 数据库（跑 npm run seed 现生成，不进库）
+/db/
+*.db
+*.db-journal
+
+# 环境变量：模板留在库里，真 key 一律不进
+.env*
+!.env.example
+*.key
+secrets/
