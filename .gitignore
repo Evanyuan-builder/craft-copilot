@@ -24,3 +24,4 @@ secrets/
 
 # 内部文件，不进公开仓库
 CHARTER.md
+pack-win.sh
