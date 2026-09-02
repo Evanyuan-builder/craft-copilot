@@ -3,10 +3,11 @@
 
 generator client {
   provider = "prisma-client-js"
-  // native = 开发机；debian-openssl-3.0.x = Linux 部署目标。
-  // 不加第二个的话，本机 build 出来的 standalone 只带本机架构的引擎，
-  // 传上服务器 Prisma 直接起不来。
-  binaryTargets = ["native", "debian-openssl-3.0.x"]
+  // native = 开发机；debian-openssl-3.0.x = Linux 部署目标（qiangwall.cn/tiaoji）；
+  // windows = 客户内网 Windows 离线部署目标（阿讯公司电脑，给同事测试用）。
+  // 不加对应目标的话，本机 build 出来的 standalone 只带本机架构的引擎，
+  // 拷到那台机器上 Prisma 直接起不来。
+  binaryTargets = ["native", "debian-openssl-3.0.x", "windows"]
 }
 
 datasource db {

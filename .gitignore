@@ -21,3 +21,6 @@ next-env.d.ts
 !.env.example
 *.key
 secrets/
+
+# 内部文件，不进公开仓库
+CHARTER.md
